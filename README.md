@@ -1,10 +1,10 @@
 # Hypertrade
 
-Hypertrade is an Elysium testnet prototype for trading BTC, ETH, HYPE, SOL, ZEC and NEAR against a USDC-denominated house. A trader enters collateral once. The ticket previews the smallest number of positions needed and the house opens the entire group atomically. The browser simulation works immediately. All testnet contracts use a newly created faucet token.
+Hypertrade is an Elysium testnet prototype for trading BTC, ETH, HYPE, SOL, ZEC and NEAR against a USDC-denominated house. A trader enters collateral once. The ticket previews the smallest number of positions needed and the house opens the entire group atomically. The hosted demo starts each visitor with 10,000 virtual USDC. All testnet contracts use a newly created faucet token.
 
 ## Run
 
-Use Node 22 or newer. Run `npm ci`, then `npm run dev`. Run `npm test` for the planner, settlement and local EVM tests, and `npm run build` to compile the contracts and create the static web application in `dist/`.
+Use Node 22.13 or newer. Run `npm ci`, then `npm run dev`. Run `npm test` for the planner, settlement and local EVM tests, and `npm run build` to compile the contracts, bundle the frontend and build a Cloudflare-compatible Worker in `dist/server/index.js`. The Worker expects a D1 binding named `DB` with the migration in `drizzle/`. The local dev server runs the same API against Node SQLite.
 
 ## Order sizing
 
@@ -16,7 +16,13 @@ On chain, a single open transfers collateral and records the group, or reverts w
 
 Before accepting an order, the house reserves five times its collateral. Maximum profit per order is therefore 5× the original margin, and the maximum total payment, including returned collateral, is 6×. These are prototype product terms. Losses are limited to committed margin. A loss reaching the full margin allows permissionless liquidation at the current oracle price. Settlement returns available collateral and realized profit directly in the same transaction. There is no queue, reward token or dependence on future trading losses. Capacity is the smaller of the trader's available balance and free house reserve divided by five.
 
-The simulation uses editable exit scenarios and example entry prices. It saves activity in IndexedDB on the current browser and serializes balance changes across tabs. Simulation funds have no value.
+## Demo account and public data
+
+Each demo account receives 10,000 virtual USDC. An HTTP-only session cookie identifies the account. Orders debit available demo balance and the shared house reserve atomically; closing pays the server-calculated result back to the account. Every demo trader sees the same time-driven synthetic market per asset. The activity screen shows current simulated marks and indicative P&L. Simulation settlement uses the sampled exit price and does not simulate a continuously running liquidation keeper.
+
+Reset restores the balance to 10,000 and starts a fresh ranking run once open positions are closed. Prior trades stay in history. **Public data** shows all open demo positions, settled trades, and rankings by current-run realized P&L. Selecting a trader filters its positions or history. The owner-facing Activity panel lists all open groups and the most recent 50 closes. The public feed supports pagination. Virtual funds have no monetary value.
+
+The public Elysium testnet explorer also works without a wallet. Set the environment to Elysium testnet, enter an exchange address under Public data, and share the resulting house link. Contract views expose the house's open groups, settlement history and trader totals. Rankings aggregate realized payouts minus settled margin and use a single block for the entire read. The testnet and simulated leaderboards are independent.
 
 ## Elysium testnet
 

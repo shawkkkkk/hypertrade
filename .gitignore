@@ -1,0 +1,8 @@
+node_modules/
+dist/
+artifacts/
+.env
+.env.*
+*.log
+src/generated-house.json
+.hypertrade-demo.sqlite*

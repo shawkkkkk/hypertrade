@@ -1,0 +1,246 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="theme-color" content="#0b1016" />
+    <title>Hypertrade · Order terminal</title>
+    <link rel="icon" href="/hypertrade.svg" />
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+    <header class="top">
+      <div class="navwrap">
+        <a class="brand" href="#terminal"
+          ><img src="/hypertrade.svg" alt="" />Hypertrade</a
+        >
+        <nav aria-label="Main navigation">
+          <button class="nav active" data-view="terminal">Terminal</button
+          ><button class="nav" data-view="activity">Activity</button
+          ><button class="nav" data-view="public">Public data</button>
+        </nav>
+        <div class="network"><i></i>Elysium</div>
+      </div>
+    </header>
+    <main>
+      <div class="heading">
+        <div>
+          <div class="crumb">
+            Workspace <span>/</span> <b id="crumb">Terminal</b>
+          </div>
+          <h1 id="title">Order terminal</h1>
+        </div>
+        <label class="env"
+          ><span>Environment</span
+          ><select id="mode">
+            <option value="demo">Simulation</option>
+            <option value="chain">Elysium testnet</option>
+          </select></label
+        >
+      </div>
+      <div id="networkPanel" class="network-panel" hidden>
+        <span id="networkStatus"></span
+        ><button id="connect" class="secondary">Connect wallet</button>
+      </div>
+      <div id="demoPanel" class="network-panel">
+        <div>
+          <b>Demo balance</b> <strong id="demoBalance">10,000 USDC</strong
+          ><small>Virtual funds · shared simulated prices</small>
+        </div>
+        <button id="reset" class="secondary">Reset demo</button>
+      </div>
+      <section id="terminal" class="grid">
+        <form id="ticket" class="panel ticket" novalidate>
+          <div class="panelhead">
+            <h2>Order ticket</h2>
+            <span class="badge">Perpetual</span>
+          </div>
+          <div class="ticketbody">
+            <label for="market">Market</label>
+            <div class="market-select">
+              <span class="coin" id="coin" aria-hidden="true">₿</span
+              ><select id="market">
+                <option value="BTC">Bitcoin / USD</option>
+                <option value="ETH">Ethereum / USD</option>
+              </select>
+            </div>
+            <div class="sides" role="group" aria-label="Order direction">
+              <button
+                type="button"
+                data-side="Long"
+                class="selected"
+                aria-pressed="true"
+              >
+                <span>↗</span> Long</button
+              ><button type="button" data-side="Short" aria-pressed="false">
+                <span>↘</span> Short
+              </button>
+            </div>
+            <label for="collateral">Collateral</label>
+            <div class="amountwrap">
+              <input
+                id="collateral"
+                type="text"
+                inputmode="decimal"
+                value="10,000"
+                autocomplete="off"
+                spellcheck="false"
+              /><span class="unit"><b>$</b> USDC</span>
+            </div>
+            <div class="leverage-label">
+              <label for="leverage">Leverage</label>
+              <div class="levbox">
+                <input
+                  id="leverage"
+                  type="text"
+                  value="1000"
+                  inputmode="numeric"
+                  aria-label="Leverage multiplier"
+                /><span>×</span>
+              </div>
+            </div>
+            <input
+              id="slider"
+              type="range"
+              min="1"
+              max="1000"
+              value="1000"
+              aria-label="Adjust leverage"
+            />
+            <div class="presets" role="group" aria-label="Leverage presets">
+              <button type="button" data-lev="10">10×</button
+              ><button type="button" data-lev="100">100×</button
+              ><button type="button" data-lev="500">500×</button
+              ><button type="button" data-lev="1000" class="selected">
+                1,000×
+              </button>
+            </div>
+            <div class="terms">
+              <div><span>Counterparty</span><b>Hypertrade house</b></div>
+              <div>
+                <span>Available house reserve</span><b id="reserve">—</b>
+              </div>
+              <div><span>Position limit</span><b>$10M exposure</b></div>
+              <div><span>Max profit</span><b>5× collateral</b></div>
+            </div>
+            <p id="error" class="error" role="status"></p>
+            <button id="review" class="primary">Review order</button>
+            <p id="modeHint" class="hint">Simulation uses virtual USDC.</p>
+          </div>
+        </form>
+        <div class="rightstack">
+          <article class="panel allocation">
+            <div class="panelhead">
+              <div class="charttitle">
+                <span class="bars-icon" aria-hidden="true">▥</span>
+                <h2>Position allocation</h2>
+              </div>
+              <span id="direction" class="badge long">BTC · Long</span>
+            </div>
+            <div class="visualbody">
+              <div class="metrics">
+                <div>
+                  <small>Total exposure</small
+                  ><strong id="exposure">$50,000,000</strong>
+                </div>
+                <div>
+                  <small>Positions</small><strong id="positions">5</strong>
+                </div>
+              </div>
+              <div
+                class="plot"
+                role="img"
+                aria-label="Position exposure as a percentage of the per-position limit"
+              >
+                <div class="axis">
+                  <span>100%</span><span>50%</span><span>0%</span>
+                </div>
+                <div class="graph"><div id="bars" class="bars"></div></div>
+              </div>
+              <div class="legend">
+                <span class="swatch"></span>Exposure per position
+                <span class="limit-line"></span>Position limit
+              </div>
+            </div>
+          </article>
+          <article class="panel">
+            <div class="panelhead">
+              <h2>Position breakdown</h2>
+              <span id="splitLabel" class="meta">Automatic split</span>
+            </div>
+            <div class="tablebox">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Position</th>
+                    <th>Collateral <i>USDC</i></th>
+                    <th>Exposure <i>USD</i></th>
+                  </tr>
+                </thead>
+                <tbody id="rows"></tbody>
+              </table>
+            </div>
+            <div class="total">
+              <span>Total collateral</span><b id="total">50,000 USDC</b>
+            </div>
+          </article>
+        </div>
+      </section>
+      <section id="activity" hidden>
+        <article class="panel">
+          <div class="panelhead">
+            <h2>Order activity</h2>
+            <span class="meta" id="activityMode"></span>
+          </div>
+          <div id="history"></div>
+        </article>
+      </section>
+      <section id="public" hidden class="panel">
+        <div class="panelhead">
+          <h2>Market explorer</h2>
+          <button id="refreshBoard" class="secondary">Refresh</button>
+        </div>
+        <div class="explorer">
+          <p id="boardSource" class="meta"></p>
+          <div id="houseLookup" hidden>
+            <label for="houseAddress">Public test exchange address</label>
+            <div class="lookup">
+              <input
+                id="houseAddress"
+                autocomplete="off"
+                placeholder="0x…"
+              /><button id="loadHouse" class="secondary">Load house</button>
+            </div>
+          </div>
+          <div class="boardTabs" role="group" aria-label="Public data views">
+            <button data-board="leaderboard" class="selected">
+              Leaderboard</button
+            ><button data-board="positions">Open positions</button
+            ><button data-board="history">Trade history</button>
+          </div>
+          <div id="boardFilter"></div>
+          <div id="boardTable" class="tablebox" aria-live="polite"></div>
+          <div class="paging">
+            <button id="prevPage" class="secondary">Previous</button
+            ><small id="pageNum"></small
+            ><button id="nextPage" class="secondary">Next</button>
+          </div>
+        </div>
+      </section>
+      <footer>
+        <span>Hypertrade</span
+        ><span id="footerMode">Elysium workspace · Simulation</span>
+      </footer>
+    </main>
+    <dialog id="modal">
+      <div class="modalhead">
+        <h2 id="modalTitle">Review order</h2>
+        <button id="dismiss" type="button" aria-label="Close dialog">×</button>
+      </div>
+      <div id="details"></div>
+      <p id="modalError" role="status"></p>
+      <button id="confirm" class="primary"></button>
+    </dialog>
+    <script type="module" src="/src/app.js"></script>
+  </body>
+</html>
