@@ -3,7 +3,7 @@ import path from "node:path";
 import solc from "solc";
 export function compile(extra = {}) {
   const inputs = { ...extra };
-  for (const file of ["Hypertrade.sol", "Testnet.sol"])
+  for (const file of ["Hypertrade.sol", "Testnet.sol", "RehearsalHouse.sol"])
     inputs[file] = { content: fs.readFileSync("contracts/" + file, "utf8") };
   const settings = {
     optimizer: { enabled: true, runs: 200 },

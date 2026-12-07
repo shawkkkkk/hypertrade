@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 pragma solidity 0.8.30;
 import {ERC20} from "@openzeppelin/contracts/token/ERC20/ERC20.sol";
+import {RehearsalHouse} from "./RehearsalHouse.sol";
 import {Hypertrade, IMarketFeed} from "./Hypertrade.sol";
 
 contract TestUSDC is ERC20 {
@@ -44,5 +45,38 @@ contract TestHouse {
         exchange.fund(25_000_000e6);
         token.faucet(1_000_000e6);
         token.transfer(msg.sender, 1_000_000e6);
+    }
+}
+
+contract TestHypertradeToken is ERC20 {
+    constructor(address holder) ERC20("Hypertrade Rehearsal Token", "testHYPERTRADE") {
+        require(block.chainid == 99801 || block.chainid == 31337, "test networks only");
+        _mint(holder, 100_000 ether);
+    }
+}
+
+/// UI fixture for a private test house. Production custody and admissions are operator decisions.
+contract StakingTestHouse {
+    TestUSDC public immutable token;
+    TestHypertradeToken public immutable stakingToken;
+    RehearsalHouse public immutable exchange;
+
+    constructor(IHyperCoreReceiver receiver, uint32[6] memory ids) {
+        token = new TestUSDC();
+        stakingToken = new TestHypertradeToken(msg.sender);
+        ReceiverFeed adapter = new ReceiverFeed(receiver, ids);
+        exchange = new RehearsalHouse(token, adapter, 10, stakingToken, address(this));
+        token.faucet(25_000_000e6);
+        token.approve(address(exchange), 25_000_000e6);
+        exchange.fund(25_000_000e6);
+        token.faucet(1_000_000e6);
+        token.transfer(msg.sender, 1_000_000e6);
+        for (uint8 market; market < 6; market++) {
+            exchange.setLimit(market, true, 1_000_000_000e6);
+            exchange.setLimit(market, false, 1_000_000_000e6);
+        }
+        exchange.setAdmission(msg.sender, uint64(block.timestamp + 365 days));
+        exchange.setAcceptingOrders(true);
+        exchange.transferOwnership(msg.sender);
     }
 }
