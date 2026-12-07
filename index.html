@@ -17,7 +17,8 @@
         <nav aria-label="Main navigation">
           <button class="nav active" data-view="terminal">Terminal</button
           ><button class="nav" data-view="activity">Activity</button
-          ><button class="nav" data-view="public">Public data</button>
+          ><button class="nav" data-view="public">Public data</button
+          ><button class="nav" data-view="staking">Staking</button>
         </nav>
         <div class="network"><i></i>Elysium</div>
       </div>
@@ -39,6 +40,13 @@
         >
       </div>
       <div id="networkPanel" class="network-panel" hidden>
+        <label id="houseSwitcher" hidden
+          >Test house
+          <select id="houseVariant">
+            <option value="legacy">Original trading house</option>
+            <option value="staking">Staking test house</option>
+          </select>
+        </label>
         <span id="networkStatus"></span
         ><button id="connect" class="secondary">Connect wallet</button>
       </div>
@@ -121,7 +129,9 @@
                 <span>Available house reserve</span><b id="reserve">—</b>
               </div>
               <div><span>Position limit</span><b>$10M exposure</b></div>
-              <div><span>Max profit</span><b>5× collateral</b></div>
+              <div>
+                <span>Max profit</span><b id="profitTerm">5× collateral</b>
+              </div>
             </div>
             <p id="error" class="error" role="status"></p>
             <button id="review" class="primary">Review order</button>
@@ -224,6 +234,51 @@
             <button id="prevPage" class="secondary">Previous</button
             ><small id="pageNum"></small
             ><button id="nextPage" class="secondary">Next</button>
+          </div>
+        </div>
+      </section>
+      <section id="staking" hidden class="panel">
+        <div class="panelhead">
+          <h2>$HYPERTRADE staking</h2>
+          <button id="refreshStake" class="secondary" hidden>Refresh</button>
+        </div>
+        <div class="ticketbody">
+          <p>
+            Active stakers share 1% of realized gains and losses in this test
+            house. A 100 USDC gain pays the trader 99 USDC in profit. A 100 USDC
+            loss contributes 1 USDC from the house’s gain. With no active stake,
+            the house keeps the fee.
+          </p>
+          <p id="stakeStatus" class="meta" role="status"></p>
+          <div id="stakeAccount" hidden>
+            <div class="terms">
+              <div><span>Wallet balance</span><b id="stakeBalance"></b></div>
+              <div><span>Pending stake</span><b id="stakePending"></b></div>
+              <div><span>Your active stake</span><b id="stakeActive"></b></div>
+              <div><span>Total active stake</span><b id="stakeTotal"></b></div>
+              <div>
+                <span>Claimable test USDC</span><b id="stakeRewards"></b>
+              </div>
+            </div>
+            <label for="stakeValue">Test HYPERTRADE amount</label>
+            <input
+              id="stakeValue"
+              type="text"
+              inputmode="decimal"
+              autocomplete="off"
+              placeholder="0.00"
+            />
+            <div class="boardTabs stake-actions">
+              <button data-stake="stake">Stake</button>
+              <button data-stake="activate">Activate pending</button>
+              <button data-stake="withdrawPending">Withdraw pending</button>
+              <button data-stake="withdrawActive">Withdraw active</button>
+              <button data-stake="claim">Claim test USDC</button>
+            </div>
+            <p class="hint">
+              Stakes become eligible for activation after 24 hours. Adding to
+              pending stake restarts that wait. You can withdraw at any time.
+            </p>
           </div>
         </div>
       </section>

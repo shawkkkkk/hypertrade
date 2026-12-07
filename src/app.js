@@ -1,4 +1,5 @@
 import { planOrder, amount, parseUSDC, legMargin, UNIT } from "./planner.js";
+import { initStaking } from "./staking.js";
 import { initBoard } from "./explorer.js";
 import { markets } from "./markets.js";
 import {
@@ -168,6 +169,7 @@ function setBusy(isBusy) {
   el("dismiss").disabled = isBusy;
   el("mode").disabled = isBusy;
   el("connect").disabled = isBusy;
+  el("houseVariant").disabled = isBusy;
   render();
 }
 dialog.addEventListener("cancel", (event) => {
@@ -238,7 +240,14 @@ async function review(event) {
       row("Leverage", fmt(o.leverage) + "×"),
       row("Total exposure", "$" + amount(plan.exposure)),
       row("Positions", fmt(plan.count)),
-      row("Maximum profit", amount(plan.reserve) + " USDC"),
+      row(
+        "Maximum profit",
+        amount(
+          !isDemo && wallet()?.staking
+            ? plan.reserve - plan.reserve / 100n
+            : plan.reserve,
+        ) + " USDC",
+      ),
       row(
         isDemo ? "Scenario entry" : "Entry price limit",
         "$" +
@@ -247,6 +256,13 @@ async function review(event) {
             : amount(q.price * 10n ** BigInt(6 - q.scale))),
       ),
     ];
+    if (!isDemo && wallet()?.staking)
+      content.push(
+        row(
+          "Settlement fee",
+          "1% of profit on a win. The house covers the fee on a loss.",
+        ),
+      );
     content.push(
       node(
         "p",
@@ -278,21 +294,15 @@ el("ticket").addEventListener("submit", review);
 function changeView(name) {
   model.view = name;
   updateNetwork();
-  ["terminal", "activity", "public"].forEach(
-    (t) => (el(t).hidden = t !== name),
-  );
-  el("title").textContent =
-    name === "terminal"
-      ? "Order terminal"
-      : name === "public"
-        ? "Public data"
-        : "Activity";
-  el("crumb").textContent =
-    name === "terminal"
-      ? "Terminal"
-      : name === "public"
-        ? "Public data"
-        : "Activity";
+  const titles = {
+    terminal: "Order terminal",
+    activity: "Activity",
+    public: "Public data",
+    staking: "Staking",
+  };
+  for (const view of Object.keys(titles)) el(view).hidden = view !== name;
+  el("title").textContent = titles[name];
+  el("crumb").textContent = name === "terminal" ? "Terminal" : titles[name];
   document
     .querySelectorAll("[data-view]")
     .forEach((b) => b.classList.toggle("active", b.dataset.view === name));
@@ -423,8 +433,13 @@ async function updateNetwork() {
   const v = ++modeVersion;
   const isDemo = model.mode === "demo",
     s = wallet();
+  el("houseSwitcher").hidden = isDemo || !s?.hasLegacy;
+  if (s?.hasLegacy) el("houseVariant").value = s.variant;
+  el("profitTerm").textContent =
+    !isDemo && s?.staking ? "4.95× collateral after fee" : "5× collateral";
   el("networkPanel").hidden = isDemo || model.view === "public";
   el("demoPanel").hidden = !isDemo;
+  if (model.view === "staking") staking.refresh();
   el("footerMode").textContent =
     "Elysium workspace · " + (isDemo ? "Simulation" : "Testnet");
   el("modeHint").textContent = isDemo
@@ -482,6 +497,19 @@ async function updateNetwork() {
     if (v === modeVersion) el("networkStatus").textContent = message(err);
   }
 }
+el("houseVariant").onchange = async () => {
+  setBusy(true);
+  try {
+    await connect(el("houseVariant").value);
+    await updateNetwork();
+    await renderActivity();
+  } catch (err) {
+    el("networkStatus").textContent = message(err);
+    if (wallet()?.variant) el("houseVariant").value = wallet().variant;
+  } finally {
+    setBusy(false);
+  }
+};
 el("connect").onclick = async () => {
   if (model.busy) return;
   if (!wallet() || wallet().setupPending) {
@@ -502,6 +530,7 @@ el("connect").onclick = async () => {
     "Deploy with test HYPE",
     [
       row("Network", "Elysium testnet · 99801"),
+      row("Test staking tokens", "100,000 test HYPERTRADE"),
       row("Your test collateral", "1,000,000 test USDC"),
       row("Virtual house reserve", "25,000,000 test USDC"),
       node(
@@ -573,6 +602,7 @@ function walletChanged() {
 }
 window.ethereum?.on?.("accountsChanged", walletChanged);
 window.ethereum?.on?.("chainChanged", walletChanged);
+const staking = initStaking(() => model, showModal);
 const board = initBoard(
   () => model.mode,
   () => wallet()?.exchange?.target,
@@ -604,6 +634,7 @@ if (link.searchParams.has("house")) {
 }
 if (link.searchParams.has("house") || link.hash === "#public")
   changeView("public");
+else if (link.hash === "#staking") changeView("staking");
 render();
 updateNetwork();
 

@@ -15,10 +15,15 @@ const RECEIVER = "0x12DdFB5e2Bf3544B5BE0Ac5aC9437d3c81fAdF47";
 const HOUSE = [
   "function exchange() view returns(address)",
   "function token() view returns(address)",
+  "function stakingToken() view returns(address)",
 ];
 const EXCHANGE = [
   "function quote(uint8) view returns(uint64 price,uint64 observedAt)",
   "function freeReserve() view returns(uint256)",
+  "function acceptingOrders() view returns(bool)",
+  "function admittedUntil(address) view returns(uint64)",
+  "function notionalLimit(uint8,bool) view returns(uint256)",
+  "function openNotional(uint8,bool) view returns(uint256)",
   "function collateral() view returns(address)",
   "function open(bytes32,uint8,bool,uint16,uint256,uint64,uint64) returns(uint256)",
   "function close(uint256,uint256,uint256,uint64)",
@@ -49,7 +54,7 @@ async function providerCheck(s) {
   if (active?.toLowerCase() !== s.address.toLowerCase())
     throw Error("Reconnect your selected wallet.");
 }
-export async function connect() {
+export async function connect(variant) {
   if (!window.ethereum)
     throw Error("Open this site in a browser with an Ethereum wallet.");
   await window.ethereum.request({ method: "eth_requestAccounts" });
@@ -86,8 +91,16 @@ export async function connect() {
     key: "testnet:" + address.toLowerCase(),
   };
   await providerCheck(s);
-  session = s;
-  const config = await read(s.key + ":house");
+  const walletKey = s.key;
+  const original = await read(walletKey + ":house");
+  s.hasLegacy = Boolean(original && !original.staking);
+  if (s.hasLegacy) {
+    s.variant = variant ?? (await read(walletKey + ":variant")) ?? "legacy";
+    if (s.variant !== "legacy" && s.variant !== "staking")
+      throw Error("Unknown test house.");
+    if (s.variant === "staking") s.key = walletKey + ":staking";
+  }
+  const config = s.key === walletKey ? original : await read(s.key + ":house");
   if (config) {
     if (config.hash && !config.address) {
       const receipt = await provider.getTransactionReceipt(config.hash);
@@ -102,6 +115,9 @@ export async function connect() {
       }
     } else if (config.address) await attach(s, config);
   }
+  await providerCheck(s);
+  if (s.hasLegacy && variant) await edit(walletKey + ":variant", () => variant);
+  session = s;
   return s;
 }
 async function attach(s, config) {
@@ -118,6 +134,18 @@ async function attach(s, config) {
   s.token = new Contract(tok, TOKEN, s.signer);
   if ((await s.exchange.collateral()).toLowerCase() !== tok.toLowerCase())
     throw Error("Collateral mismatch.");
+  if (config.staking) {
+    const staking = new Contract(ex, STAKING, s.signer);
+    const stakeToken = await house.stakingToken();
+    if (
+      (await staking.stakeToken()) !== stakeToken ||
+      stakeToken === tok ||
+      (await s.provider.getCode(stakeToken)) === "0x"
+    )
+      throw Error("Test staking token mismatch.");
+    s.staking = staking;
+    s.stakeToken = new Contract(stakeToken, TOKEN, s.signer);
+  }
   s.scales = config.scales;
 }
 export async function setupHouse() {
@@ -156,9 +184,14 @@ export async function setupHouse() {
   );
   const hash = instance.deploymentTransaction().hash;
   s.setupPending = true;
-  await edit(s.key + ":house", () => ({ hash, scales }));
+  await edit(s.key + ":house", () => ({ hash, scales, staking: true }));
   await instance.waitForDeployment();
-  const config = { address: await instance.getAddress(), scales, hash };
+  const config = {
+    address: await instance.getAddress(),
+    scales,
+    hash,
+    staking: true,
+  };
   await edit(s.key + ":house", () => config);
   s.setupPending = false;
   await attach(s, config);
@@ -175,6 +208,20 @@ export async function chainReview(order) {
     s.exchange.freeReserve(),
     s.token.balanceOf(s.address),
   ]);
+  if (s.staking) {
+    const side = order.side === "Long";
+    const [enabled, expiry, limit, open, block] = await Promise.all([
+      s.exchange.acceptingOrders(),
+      s.exchange.admittedUntil(s.address),
+      s.exchange.notionalLimit(index, side),
+      s.exchange.openNotional(index, side),
+      s.provider.getBlock("latest"),
+    ]);
+    if (!enabled || expiry <= BigInt(block.timestamp))
+      throw Error("This wallet is closed to new orders.");
+    if (open + order.margin * order.leverage > limit)
+      throw Error("Order exceeds available market exposure.");
+  }
   if (balance < order.margin)
     throw Error("Insufficient test USDC in this wallet.");
   if (reserve < order.margin * 5n)
@@ -304,4 +351,81 @@ export async function closeChain(id) {
   await s.exchange.close.staticCall(...args);
   await (await s.exchange.close(...args)).wait();
   await reconcile(id);
+}
+
+const STAKING = [
+  "function stakeToken() view returns(address)",
+  "function totalActive() view returns(uint256)",
+  "function claimable(address) view returns(uint256)",
+  "function stakes(address) view returns(uint256 active,uint256 pending,uint256 readyAt,uint256 index,uint256 credit,uint256 fraction)",
+  "function stake(uint256)",
+  "function activate()",
+  "function unstake(uint256,uint256)",
+  "function claim()",
+];
+
+export async function readStake(s) {
+  await providerCheck(s);
+  const [stake, balance, total, rewards, block] = await Promise.all([
+    s.staking.stakes(s.address),
+    s.stakeToken.balanceOf(s.address),
+    s.staking.totalActive(),
+    s.staking.claimable(s.address),
+    s.provider.getBlock("latest"),
+  ]);
+  return {
+    active: stake.active,
+    pending: stake.pending,
+    readyAt: stake.readyAt,
+    balance,
+    total,
+    rewards,
+    timestamp: BigInt(block.timestamp),
+  };
+}
+
+export async function updateStake(s, action, value, progress) {
+  const check = async () => {
+    if (s !== session || !s?.staking)
+      throw Error("Reconnect and review staking again.");
+    await providerCheck(s);
+  };
+  await check();
+  if (
+    action === "stake" &&
+    (await s.stakeToken.allowance(s.address, s.staking.target)) < value
+  ) {
+    progress("Approve test HYPERTRADE in wallet…");
+    await (await s.stakeToken.approve(s.staking.target, value)).wait();
+    await check();
+  }
+  let method, args;
+  switch (action) {
+    case "stake":
+      method = s.staking.stake;
+      args = [value];
+      break;
+    case "activate":
+      method = s.staking.activate;
+      args = [];
+      break;
+    case "withdrawPending":
+      method = s.staking.unstake;
+      args = [0n, value];
+      break;
+    case "withdrawActive":
+      method = s.staking.unstake;
+      args = [value, 0n];
+      break;
+    case "claim":
+      method = s.staking.claim;
+      args = [];
+      break;
+    default:
+      throw Error("Unknown staking action.");
+  }
+  await method.staticCall(...args);
+  await check();
+  progress("Confirm testnet transaction…");
+  await (await method(...args)).wait();
 }

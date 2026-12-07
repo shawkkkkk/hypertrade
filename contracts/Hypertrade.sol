@@ -93,9 +93,15 @@ contract Hypertrade is ReentrancyGuard {
     // Test liquidity is contributed permanently. Deposits never mint transferable claims.
     function fund(uint256 value) external nonReentrant {
         require(value != 0, "zero funding");
-        collateral.safeTransferFrom(msg.sender, address(this), value);
+        _receiveCollateral(value);
         freeReserve += value;
         emit Funded(msg.sender, value);
+    }
+
+    function _receiveCollateral(uint256 amount) private {
+        uint256 beforeBalance = collateral.balanceOf(address(this));
+        collateral.safeTransferFrom(msg.sender, address(this), amount);
+        require(collateral.balanceOf(address(this)) - beforeBalance == amount, "collateral transfer mismatch");
     }
 
     function quote(uint8 market) public view returns (uint64 price, uint64 observedAt) {
@@ -121,9 +127,10 @@ contract Hypertrade is ReentrancyGuard {
         require(margin <= freeReserve / PROFIT_MULTIPLE, "insufficient payout reserve");
         (uint64 price,) = quote(market);
         require(limitPrice != 0 && (isLong ? price <= limitPrice : price >= limitPrice), "entry price limit");
+        _admit(msg.sender, market, isLong, margin * uint256(leverage));
         used[msg.sender][clientId] = true;
         freeReserve -= margin * PROFIT_MULTIPLE;
-        collateral.safeTransferFrom(msg.sender, address(this), margin);
+        _receiveCollateral(margin);
         id = nextId++;
         orders[id] = Route(msg.sender, market, isLong, leverage, price, uint64(block.timestamp), margin, count, 0);
         if (!known[msg.sender]) { known[msg.sender] = true; traders.push(msg.sender); }
@@ -172,9 +179,11 @@ contract Hypertrade is ReentrancyGuard {
                 payout = margin - Math.mulDiv(margin, scaledMove, r.entry, Math.Rounding.Ceil);
             }
         }
+        uint256 stakerFee;
+        (payout, stakerFee) = _settleEconomics(id, r, margin, payout);
         require(payout >= minPayout, "payout below minimum");
         r.closed = end;
-        freeReserve += margin + reserve - payout;
+        freeReserve += margin + reserve - payout - stakerFee;
         TraderStats storage account = stats[r.owner];
         account.settledMargin += margin;
         account.paid += payout;
@@ -190,5 +199,14 @@ contract Hypertrade is ReentrancyGuard {
         }
         if (payout > 0) collateral.safeTransfer(r.owner, payout);
         emit Settled(id, first, n, payout, price, bust);
+    }
+
+    // The original test house has open admission and settles the full gross payout.
+    function _admit(address, uint8, bool, uint256) internal virtual {}
+
+    function _settleEconomics(uint256, Route storage, uint256, uint256 grossPayout)
+        internal virtual returns (uint256 payout, uint256 stakerFee)
+    {
+        return (grossPayout, 0);
     }
 }
